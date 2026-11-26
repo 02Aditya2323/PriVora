@@ -1,4 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useEffect } from 'react';
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthPage } from './pages/AuthPage';
@@ -6,72 +15,139 @@ import { RoomsPage } from './pages/RoomsPage';
 import { RoomDetailPage } from './pages/RoomDetailPage';
 import { PublicSharePage } from './pages/PublicSharePage';
 
-const MainNavigator: React.FC = () => {
-  const { user, loading } = useAuth();
-  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+const LandingPage = React.lazy(() =>
+  import('./pages/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
 
-  // Check if viewing a public share link (e.g. /s/:key)
-  const [publicShareKey, setPublicShareKey] = useState<string | null>(null);
+/** Full-screen boot state while the silent session refresh resolves. */
+const VaultLoader: React.FC = () => (
+  <div className="app-loader" role="status" aria-live="polite">
+    <div className="app-loader-mark">
+      <div className="app-loader-ring" />
+    </div>
+    <p>Verifying vault session…</p>
+  </div>
+);
+
+/** Scrolls to the top on navigation, unless the target is an in-page anchor. */
+const ScrollManager: React.FC = () => {
+  const { pathname, hash } = useLocation();
 
   useEffect(() => {
-    const path = window.location.pathname;
-    const match = path.match(/^\/s\/([a-zA-Z0-9_-]+)/);
-    if (match && match[1]) {
-      setPublicShareKey(match[1]);
+    if (hash) {
+      const el = document.getElementById(hash.slice(1));
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
     }
-  }, []);
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [pathname, hash]);
 
-  if (publicShareKey) {
-    return <PublicSharePage shareKey={publicShareKey} />;
-  }
+  return null;
+};
 
-  if (loading) {
-    return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ textAlign: 'center' }}>
-          <div
-            style={{
-              width: '40px',
-              height: '40px',
-              border: '3px solid var(--border-color)',
-              borderTopColor: 'var(--accent-primary)',
-              borderRadius: '50%',
-              animation: 'spin 1s linear infinite',
-              margin: '0 auto 1rem',
-            }}
-          />
-          <p style={{ color: 'var(--text-dim)', fontSize: '0.9rem' }}>Verifying Vault Session...</p>
-          <style>{`
-            @keyframes spin {
-              to { transform: rotate(360deg); }
-            }
-          `}</style>
-        </div>
-      </div>
-    );
-  }
+const RequireAuth: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { user, loading } = useAuth();
+  const location = useLocation();
 
+  if (loading) return <VaultLoader />;
   if (!user) {
-    return <AuthPage />;
+    return <Navigate to={`/login${location.search}`} replace state={{ from: location }} />;
   }
+  return children;
+};
 
-  if (selectedRoomId) {
-    return (
-      <RoomDetailPage
-        roomId={selectedRoomId}
-        onBack={() => setSelectedRoomId(null)}
-      />
-    );
-  }
+const PublicAuthOnly: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { user, loading } = useAuth();
+  if (loading) return <VaultLoader />;
+  if (user) return <Navigate to="/app/rooms" replace />;
+  return children;
+};
 
-  return <RoomsPage onSelectRoom={(roomId) => setSelectedRoomId(roomId)} />;
+const RoomsRoute: React.FC = () => {
+  const navigate = useNavigate();
+  return <RoomsPage onSelectRoom={(roomId) => navigate(`/app/rooms/${roomId}`)} />;
+};
+
+const RoomRoute: React.FC = () => {
+  const { roomId } = useParams<{ roomId: string }>();
+  const navigate = useNavigate();
+
+  if (!roomId) return <Navigate to="/app/rooms" replace />;
+
+  return <RoomDetailPage roomId={roomId} onBack={() => navigate('/app/rooms')} />;
+};
+
+const ShareRoute: React.FC = () => {
+  const { shareKey } = useParams<{ shareKey: string }>();
+  if (!shareKey) return <Navigate to="/" replace />;
+  return <PublicSharePage shareKey={shareKey} />;
 };
 
 export function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <MainNavigator />
+        <BrowserRouter>
+          <ScrollManager />
+          <Suspense fallback={<VaultLoader />}>
+            <Routes>
+              <Route path="/" element={<LandingPage />} />
+              <Route
+                path="/login"
+                element={
+                  <PublicAuthOnly>
+                    <AuthPage mode="login" />
+                  </PublicAuthOnly>
+                }
+              />
+              <Route
+                path="/register"
+                element={
+                  <PublicAuthOnly>
+                    <AuthPage mode="register" />
+                  </PublicAuthOnly>
+                }
+              />
+              <Route
+                path="/app"
+                element={
+                  <RequireAuth>
+                    <Navigate to="/app/rooms" replace />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/app/rooms"
+                element={
+                  <RequireAuth>
+                    <RoomsRoute />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/app/rooms/:roomId"
+                element={
+                  <RequireAuth>
+                    <RoomRoute />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/rooms"
+                element={
+                  <RequireAuth>
+                    <Navigate to="/app/rooms" replace />
+                  </RequireAuth>
+                }
+              />
+              <Route path="/s/:shareKey" element={<ShareRoute />} />
+              <Route path="/admin/audit" element={<Navigate to="/app/rooms" replace />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
   );

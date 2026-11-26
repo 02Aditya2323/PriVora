@@ -64,19 +64,19 @@ export const ThemeToggle: React.FC<{ compact?: boolean }> = ({ compact = false }
     <button
       onClick={toggleTheme}
       type="button"
-      className="btn btn-secondary theme-toggle-btn"
-      title={`Switch to ${isDark ? 'Light' : 'Dark'} mode`}
-      aria-label={`Switch to ${isDark ? 'Light' : 'Dark'} mode`}
+      className={`btn theme-toggle-btn ${compact ? 'btn-ghost btn-icon' : 'btn-secondary'}`}
+      title={`Switch to ${isDark ? 'light' : 'dark'} mode`}
+      aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`}
     >
       {isDark ? (
         <>
-          <Sun size={16} color="#e2b04a" />
-          {!compact && <span>Light Mode</span>}
+          <Sun size={compact ? 18 : 16} />
+          {!compact && <span>Light mode</span>}
         </>
       ) : (
         <>
-          <Moon size={16} color="#6366f1" />
-          {!compact && <span>Dark Mode</span>}
+          <Moon size={compact ? 18 : 16} />
+          {!compact && <span>Dark mode</span>}
         </>
       )}
     </button>

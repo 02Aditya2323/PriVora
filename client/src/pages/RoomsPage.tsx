@@ -247,7 +247,7 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({ onSelectRoom }) => {
         <div>
           <h1 style={{ fontSize: '1.75rem', marginBottom: '0.25rem' }}>Your Secure Rooms</h1>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            Zero-knowledge isolated spaces with cryptographic join keys, instant revoking, and role-based permissions.
+            Isolated spaces with cryptographic join keys, instant revoking, and role-based permissions.
           </p>
         </div>
       </div>
